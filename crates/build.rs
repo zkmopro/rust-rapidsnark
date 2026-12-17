@@ -8,6 +8,8 @@ const RAPIDSNARK_DOWNLOAD_SCRIPT: &str = include_str!("./download_rapidsnark.sh"
 const LIB_DIR_ENV: &str = "RAPIDSNARK_LIB_DIR";
 const BASE_URL_ENV: &str = "RAPIDSNARK_DOWNLOAD_BASE_URL";
 
+const BLS_LIBS: [&str; 2] = ["bls12381fr", "bls12381fq"];
+
 fn main() {
     println!("cargo:rerun-if-env-changed={LIB_DIR_ENV}");
     println!("cargo:rerun-if-env-changed={BASE_URL_ENV}");
@@ -42,6 +44,16 @@ fn main() {
     }
     println!("cargo:rustc-link-lib=static=fr");
     println!("cargo:rustc-link-lib=static=fq");
+    // v0.1.0 added BLS12-381. A user-supplied RAPIDSNARK_LIB_DIR from an older
+    // build lacks these, so link them only when present.
+    let bls_libs: Vec<&str> = BLS_LIBS
+        .iter()
+        .copied()
+        .filter(|lib| lib_path.join(format!("lib{lib}.a")).exists())
+        .collect();
+    for lib in &bls_libs {
+        println!("cargo:rustc-link-lib=static={lib}");
+    }
     println!("cargo:rustc-link-lib=static=gmp");
 
     if !(env::var("CARGO_CFG_TARGET_OS").unwrap().contains("ios")
@@ -50,6 +62,9 @@ fn main() {
         println!("cargo:rustc-link-lib=dylib=rapidsnark");
         println!("cargo:rustc-link-lib=dylib=fr");
         println!("cargo:rustc-link-lib=dylib=fq");
+        for lib in &bls_libs {
+            println!("cargo:rustc-link-lib=dylib={lib}");
+        }
         println!("cargo:rustc-link-lib=dylib=gmp");
     }
 }

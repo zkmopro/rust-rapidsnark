@@ -20,8 +20,9 @@
 //! instance, falls back to the arm64 Linux build.
 //!
 //! Two environment variables control where the libraries come from:
-//! - `RAPIDSNARK_LIB_DIR` links `librapidsnark.a`, `libfr.a`, `libfq.a` and
-//!   `libgmp.a` out of a directory you provide, skipping the download.
+//! - `RAPIDSNARK_LIB_DIR` links `librapidsnark.a`, `libfr.a`, `libfq.a`, `libgmp.a` and
+//!   the BLS12-381 libraries `libbls12381fr.a` and `libbls12381fq.a` (when present)
+//!   out of a directory you provide, skipping the download.
 //! - `RAPIDSNARK_DOWNLOAD_BASE_URL` fetches the pinned assets from a mirror
 //!   rather than from GitHub.
 //!
