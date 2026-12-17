@@ -142,8 +142,8 @@ pub fn parse_bigints_to_witness_with_prime(
     Ok(buffer)
 }
 
-/// Upstream copies error text with `strncpy`, which leaves no NUL when the message fills the
-/// buffer. Callers pass `len - 1` as the limit so the last byte stays zero, and this still
+/// The upstream verifier copies error text with `strncpy`, which leaves no NUL when the message
+/// fills the buffer. Callers pass `len - 1` as the limit so the last byte stays zero, and this still
 /// never reads past the slice.
 fn error_message(buf: &[u8]) -> String {
     std::ffi::CStr::from_bytes_until_nul(buf)
