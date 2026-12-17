@@ -33,7 +33,7 @@ use std::collections::HashMap;
 use std::str::FromStr;
 
 use anyhow::Result;
-use num_bigint::BigInt;
+use num_bigint::{BigInt, Sign};
 
 /// A function that converts named inputs to a full witness. This should be generated using e.g.
 /// [rust-witness](https://crates.io/crates/rust-witness).
@@ -72,17 +72,33 @@ extern "C" {
 use num_traits::ops::bytes::ToBytes;
 use std::io::{self};
 
-/// Parse bigints to `wtns` format.<br/>
-/// Reference: [witnesscalc/src/witnesscalc.cpp](https://github.com/0xPolygonID/witnesscalc/blob/4a789880727aa0df50f1c4ef78ec295f5a30a15e/src/witnesscalc.cpp)
+/// Parse bigints to `wtns` format over the BN254 scalar field.<br/>
+/// Use [`parse_bigints_to_witness_with_prime`] for any other curve.
 pub fn parse_bigints_to_witness(bigints: Vec<BigInt>) -> io::Result<Vec<u8>> {
-    let mut buffer = Vec::new();
-    let version: u32 = 2;
-    let n_sections: u32 = 2;
-    let n8: u32 = 32;
     let q = BigInt::from_str(
         "21888242871839275222246405745257275088548364400416034343698204186575808495617",
     )
     .unwrap();
+    parse_bigints_to_witness_with_prime(bigints, &q)
+}
+
+/// Parse bigints to `wtns` format over the field with the given prime, e.g. the BLS12-381
+/// scalar field. rapidsnark rejects a witness whose prime differs from the zkey's.<br/>
+/// Reference: [witnesscalc/src/witnesscalc.cpp](https://github.com/0xPolygonID/witnesscalc/blob/4a789880727aa0df50f1c4ef78ec295f5a30a15e/src/witnesscalc.cpp)
+pub fn parse_bigints_to_witness_with_prime(
+    bigints: Vec<BigInt>,
+    prime: &BigInt,
+) -> io::Result<Vec<u8>> {
+    if prime.sign() != Sign::Plus {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "prime must be positive",
+        ));
+    }
+    let mut buffer = Vec::new();
+    let version: u32 = 2;
+    let n_sections: u32 = 2;
+    let n8: u32 = prime.bits().div_ceil(64) as u32 * 8;
     let n_witness_values: u32 = bigints.len() as u32;
 
     // Write the format bytes (4 bytes)
@@ -102,9 +118,11 @@ pub fn parse_bigints_to_witness(bigints: Vec<BigInt>) -> io::Result<Vec<u8>> {
     buffer.extend_from_slice(&section_id_1.to_le_bytes());
     buffer.extend_from_slice(&section_length_1.to_le_bytes());
 
-    // Write n8 (4 bytes), q (32 bytes), and n_witness_values (4 bytes)
+    // Write n8 (4 bytes), the prime (n8 bytes), and n_witness_values (4 bytes)
     buffer.extend_from_slice(&n8.to_le_bytes());
-    buffer.extend_from_slice(&q.to_signed_bytes_le());
+    let mut prime_bytes = prime.to_bytes_le().1;
+    prime_bytes.resize(n8 as usize, 0);
+    buffer.extend_from_slice(&prime_bytes);
     buffer.extend_from_slice(&n_witness_values.to_le_bytes());
 
     // Section 2 (Witness data)
