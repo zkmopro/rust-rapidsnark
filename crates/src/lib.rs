@@ -51,13 +51,13 @@ extern "C" {
     pub fn groth16_prover_zkey_file(
         zkey_file_path: *const std::os::raw::c_char,
         wtns_buffer: *const std::os::raw::c_void,
-        wtns_size: std::ffi::c_ulong,
+        wtns_size: std::ffi::c_ulonglong,
         proof_buffer: *mut std::os::raw::c_char,
-        proof_size: *mut std::ffi::c_ulong,
+        proof_size: *mut std::ffi::c_ulonglong,
         public_buffer: *mut std::os::raw::c_char,
-        public_size: *mut std::ffi::c_ulong,
+        public_size: *mut std::ffi::c_ulonglong,
         error_msg: *mut std::os::raw::c_char,
-        error_msg_maxsize: std::ffi::c_ulong,
+        error_msg_maxsize: std::ffi::c_ulonglong,
     ) -> i32;
 
     pub fn groth16_verify(
@@ -142,20 +142,29 @@ pub fn parse_bigints_to_witness_with_prime(
     Ok(buffer)
 }
 
+/// Upstream copies error text with `strncpy`, which leaves no NUL when the message fills the
+/// buffer. Callers pass `len - 1` as the limit so the last byte stays zero, and this still
+/// never reads past the slice.
+fn error_message(buf: &[u8]) -> String {
+    std::ffi::CStr::from_bytes_until_nul(buf)
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| "unterminated error message".to_string())
+}
+
 /// Wrapper for `groth16_prover_zkey_file`
 pub fn groth16_prover_zkey_file_wrapper(
     zkey_path: &str,
     wtns_buffer: Vec<u8>,
 ) -> Result<ProofResult> {
     let formatted_zkey_path = std::ffi::CString::new(zkey_path).unwrap();
-    let wtns_size = wtns_buffer.len() as u64;
+    let wtns_size = wtns_buffer.len() as std::ffi::c_ulonglong;
 
     let mut proof_buffer = vec![0u8; 4 * 1024 * 1024]; // Adjust size as needed
-    let mut proof_size: u64 = 4 * 1024 * 1024;
+    let mut proof_size: std::ffi::c_ulonglong = 4 * 1024 * 1024;
     let proof_ptr = proof_buffer.as_mut_ptr() as *mut std::ffi::c_char;
 
     let mut public_buffer = vec![0u8; 4 * 1024 * 1024]; // Adjust size as needed
-    let mut public_size: u64 = 4 * 1024 * 1024;
+    let mut public_size: std::ffi::c_ulonglong = 4 * 1024 * 1024;
     let public_ptr = public_buffer.as_mut_ptr() as *mut std::ffi::c_char;
 
     let mut error_msg = vec![0u8; 256]; // Error message buffer
@@ -171,13 +180,13 @@ pub fn groth16_prover_zkey_file_wrapper(
             public_ptr,
             &mut public_size,
             error_msg_ptr,
-            error_msg.len() as u64,
+            (error_msg.len() - 1) as std::ffi::c_ulonglong,
         );
         if result != 0 {
-            let error_string = std::ffi::CStr::from_ptr(error_msg_ptr)
-                .to_string_lossy()
-                .into_owned();
-            return Err(anyhow::anyhow!("Proof generation failed: {}", error_string));
+            return Err(anyhow::anyhow!(
+                "Proof generation failed: {}",
+                error_message(&error_msg)
+            ));
         }
         // Convert both strings
         let proof = std::ffi::CStr::from_ptr(proof_ptr)
@@ -207,15 +216,12 @@ pub fn groth16_verify_wrapper(proof: &str, inputs: &str, verification_key: &str)
             inputs_cstr.as_ptr() as *const std::ffi::c_char,
             verification_key_cstr.as_ptr() as *const std::ffi::c_char,
             error_msg_ptr,
-            error_msg.len() as u64,
+            (error_msg.len() - 1) as std::ffi::c_ulong,
         );
         if result == 2 {
-            let error_string = std::ffi::CStr::from_ptr(error_msg_ptr)
-                .to_string_lossy()
-                .into_owned();
             return Err(anyhow::anyhow!(
                 "Proof verification failed: {}",
-                error_string
+                error_message(&error_msg)
             ));
         }
         Ok(result == 0)
