@@ -36,12 +36,6 @@ fn main() {
     if env::var_os(LIB_DIR_ENV).is_some() {
         // An in-place upgrade of the user's libraries must redo the BLS detection below.
         println!("cargo:rerun-if-changed={}", lib_path.display());
-        for lib in BLS_LIBS {
-            println!(
-                "cargo:rerun-if-changed={}",
-                lib_path.join(format!("lib{lib}.a")).display()
-            );
-        }
     }
 
     println!("cargo:rustc-link-lib=static=rapidsnark");
