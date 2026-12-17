@@ -73,7 +73,7 @@ let valid = rust_rapidsnark::groth16_verify_wrapper(
 )?;
 ```
 
-Since 0.1.5 (rapidsnark v0.1.0) the verifier is stricter on both curves, BN254 included, to match snarkjs 0.8.0. It returns false for a coordinate not reduced mod q, a third coordinate other than 1, a point outside the subgroup, or a public input that is not a reduced number, and an error for a public input that is not decimal. Proofs that verified before can now fail.
+Since 0.1.5 (rapidsnark v0.1.0) the verifier is stricter on both curves, BN254 included, to match snarkjs 0.8.0. It returns false for a coordinate not reduced mod q, a non-canonical point coordinate, a point outside the subgroup, or a public input that is not a reduced number, and an error for a public input that is not decimal, an off-curve point or other malformed input. Proofs that verified before can now fail.
 
 ## Supported platforms
 

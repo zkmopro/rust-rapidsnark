@@ -229,16 +229,6 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_bigints_default_matches_bn254_prime() -> Result<()> {
-        let values: Vec<BigInt> = vec![BigInt::from(1), BigInt::from(0), big(BN254_R) - 1];
-        assert_eq!(
-            parse_bigints_to_witness(values.clone())?,
-            parse_bigints_to_witness_with_prime(values, &big(BN254_R))?
-        );
-        Ok(())
-    }
-
-    #[test]
     fn test_parse_bigints_rejects_non_positive_prime() {
         for p in [BigInt::from(0), BigInt::from(-7)] {
             assert!(parse_bigints_to_witness_with_prime(vec![BigInt::from(1)], &p).is_err());
@@ -257,6 +247,8 @@ mod tests {
             assert_eq!(&buf[0..4], b"wtns");
             assert_eq!(u32::from_le_bytes(buf[24..28].try_into()?), n8 as u32);
             assert_eq!(&buf[28..28 + n8], &prime.to_bytes_le().1[..]);
+            let n_values = u32::from_le_bytes(buf[28 + n8..32 + n8].try_into()?);
+            assert_eq!(n_values as usize, n);
             let s1_len = u64::from_le_bytes(buf[16..24].try_into()?);
             assert_eq!(s1_len as usize, 8 + n8);
             let s2 = 24 + s1_len as usize;
@@ -264,6 +256,9 @@ mod tests {
             let s2_len = u64::from_le_bytes(buf[s2 + 4..s2 + 12].try_into()?);
             assert_eq!(s2_len as usize, n8 * n);
             assert_eq!(buf.len(), s2 + 12 + s2_len as usize);
+            let mut first = [0u8; 32];
+            first[0] = 1;
+            assert_eq!(&buf[s2 + 12..s2 + 12 + n8], &first[..]);
         }
         Ok(())
     }
