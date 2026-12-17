@@ -328,4 +328,164 @@ mod tests {
     fn test_strict_verifier_bls12_381() -> Result<()> {
         check_strict_verifier(&prove_bls(3, 5)?, BLS_VKEY, BLS_R, BLS_Q)
     }
+
+    extern "C" {
+        fn groth16_proof_size(proof_size: *mut u64);
+    }
+
+    const PROVER_OK: i32 = 0;
+    const PROVER_ERROR: i32 = 1;
+    const PROVER_ERROR_SHORT_BUFFER: i32 = 2;
+    const PROVER_INVALID_WITNESS_LENGTH: i32 = 3;
+
+    struct RawProve {
+        rc: i32,
+        proof_size: u64,
+        public_size: u64,
+        proof: Vec<u8>,
+        public: Vec<u8>,
+        error: String,
+    }
+
+    /// Calls `groth16_prover_zkey_file` directly, since the wrapper fixes both buffers at 4 MiB.
+    /// Buffers are filled with 0xff so a missing NUL terminator shows up.
+    fn raw_prove(wtns: &[u8], proof_cap: usize, public_cap: usize) -> RawProve {
+        let zkey = std::ffi::CString::new(BLS_ZKEY).unwrap();
+        let mut proof = vec![0xffu8; proof_cap];
+        let mut public = vec![0xffu8; public_cap];
+        let mut error = vec![0u8; 256];
+        let mut proof_size = proof_cap as u64;
+        let mut public_size = public_cap as u64;
+        let rc = unsafe {
+            rust_rapidsnark::groth16_prover_zkey_file(
+                zkey.as_ptr(),
+                wtns.as_ptr() as *const std::os::raw::c_void,
+                wtns.len() as u64,
+                proof.as_mut_ptr() as *mut std::ffi::c_char,
+                &mut proof_size,
+                public.as_mut_ptr() as *mut std::ffi::c_char,
+                &mut public_size,
+                error.as_mut_ptr() as *mut std::ffi::c_char,
+                error.len() as u64,
+            )
+        };
+        let error = std::ffi::CStr::from_bytes_until_nul(&error)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        RawProve {
+            rc,
+            proof_size,
+            public_size,
+            proof,
+            public,
+            error,
+        }
+    }
+
+    fn bls_wtns(a: u32, b: u32) -> Vec<u8> {
+        let wtns = multiplier2bls_witness(ab_inputs(a, b));
+        parse_bigints_to_witness_with_prime(wtns, &big(BLS_R)).unwrap()
+    }
+
+    #[test]
+    fn test_raw_proof_buffer_uses_documented_size() {
+        let mut min = 0u64;
+        unsafe { groth16_proof_size(&mut min) };
+        println!("groth16_proof_size: {min}");
+        assert_eq!(min, 1120);
+
+        // No determinism needed: only this call's own length is checked.
+        let out = raw_prove(&bls_wtns(3, 5), min as usize, 4096);
+        assert_eq!(out.rc, PROVER_OK, "{}", out.error);
+        let len = out.proof_size as usize;
+        println!("proof JSON length: {len}");
+        assert!(len < min as usize);
+        assert_eq!(out.proof[len], 0);
+        assert_eq!(out.proof.iter().position(|&b| b == 0), Some(len));
+        let proof: Value = serde_json::from_slice(&out.proof[..len]).unwrap();
+        assert_eq!(proof["pi_a"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn test_raw_proof_short_buffer() {
+        // No determinism needed. One call shows the required size is at least 2 and that the
+        // public size is updated too. It cannot show that the proof size includes the NUL: this
+        // call's proof length is unknown because proofs are randomized.
+        let out = raw_prove(&bls_wtns(3, 5), 1, 4096);
+        println!("short proof buffer: rc {} {:?}", out.rc, out.error);
+        assert_eq!(out.rc, PROVER_ERROR_SHORT_BUFFER);
+        assert!(out.proof_size >= 2);
+        assert!(out.error.contains("Buffer insufficient"));
+        assert!(out.public_size > 0 && out.public_size < 4096);
+    }
+
+    #[test]
+    fn test_raw_public_buffer_boundary() {
+        // Relies on the public signals being deterministic for fixed inputs.
+        let wtns = bls_wtns(3, 5);
+        let ok = raw_prove(&wtns, 1120, 4096);
+        assert_eq!(ok.rc, PROVER_OK);
+        let p = ok.public_size as usize;
+        println!(
+            "public JSON: {:?} ({p} bytes)",
+            String::from_utf8_lossy(&ok.public[..p])
+        );
+        assert_eq!(&ok.public[..p], b"[\"15\"]");
+        assert_eq!(ok.public[p], 0);
+
+        // Exactly the string length leaves no room for the NUL.
+        let short = raw_prove(&wtns, 1120, p);
+        assert_eq!(short.rc, PROVER_ERROR_SHORT_BUFFER);
+        assert_eq!(short.public_size as usize, p + 1);
+        println!(
+            "public cap {p}: SHORT_BUFFER, required {}",
+            short.public_size
+        );
+
+        let exact = raw_prove(&wtns, 1120, p + 1);
+        assert_eq!(exact.rc, PROVER_OK);
+        assert_eq!(exact.public_size as usize, p);
+        assert_eq!(exact.public[p], 0);
+    }
+
+    #[test]
+    fn test_invalid_witness_length() {
+        // multiplier2 has 4 witness values; give it 3.
+        let wtns = parse_bigints_to_witness_with_prime(
+            vec![BigInt::from(1), BigInt::from(15), BigInt::from(3)],
+            &big(BLS_R),
+        )
+        .unwrap();
+        let out = raw_prove(&wtns, 1120, 4096);
+        println!("invalid length: rc {} {:?}", out.rc, out.error);
+        assert_eq!(out.rc, PROVER_INVALID_WITNESS_LENGTH);
+        assert_eq!(out.error, "Invalid witness length. Circuit: 4, witness: 3");
+
+        let err = groth16_prover_zkey_file_wrapper(BLS_ZKEY, wtns).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "Proof generation failed: Invalid witness length. Circuit: 4, witness: 3"
+        );
+    }
+
+    #[test]
+    fn test_witness_section_size_must_match_header() {
+        let mut wtns = bls_wtns(3, 5);
+        // header (12), section 1 id and length (12) and body (8 + 32), then section 2's id
+        let len_at = 12 + 12 + 8 + 32 + 4;
+        let n8 = 32u64;
+        let declared = u64::from_le_bytes(wtns[len_at..len_at + 8].try_into().unwrap());
+        assert_eq!(declared, 4 * n8);
+        wtns[len_at..len_at + 8].copy_from_slice(&(3 * n8).to_le_bytes());
+
+        let out = raw_prove(&wtns, 1120, 4096);
+        println!("section size mismatch: rc {} {:?}", out.rc, out.error);
+        assert_eq!(out.rc, PROVER_ERROR);
+        assert!(
+            out.error.contains("does not hold 4 values"),
+            "{}",
+            out.error
+        );
+    }
 }
