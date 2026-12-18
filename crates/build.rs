@@ -34,7 +34,7 @@ fn main() {
 
     println!("cargo:rustc-link-search=native={}", lib_path.display());
     if env::var_os(LIB_DIR_ENV).is_some() {
-        // An in-place upgrade of the user's libraries must redo the BLS detection below.
+        // Rerun when the user's libraries change, so the BLS check below stays current.
         println!("cargo:rerun-if-changed={}", lib_path.display());
     }
 

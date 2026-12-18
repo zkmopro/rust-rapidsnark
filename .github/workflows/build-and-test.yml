@@ -18,7 +18,7 @@ jobs:
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
         env:
             RUSTFLAGS: "-Dwarnings" # Make sure CI fails on all warnings, including Clippy lints
-            # gcc 15+ defaults to C23, which rejects the bool typedef in the w2c2 header rust-witness compiles. Keep until the job passes without it on a C23-default compiler.
+            # gcc 15 defaults to C23, which breaks w2c2's bool typedef. Keep until a C23-default runner passes without it.
             CFLAGS: -std=gnu17
         steps:
             - uses: actions/checkout@v5
@@ -74,7 +74,7 @@ jobs:
         runs-on: ubuntu-latest
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
         env:
-            # gcc 15+ defaults to C23, which rejects the bool typedef in the w2c2 header rust-witness compiles. Keep until the job passes without it on a C23-default compiler.
+            # gcc 15 defaults to C23, which breaks w2c2's bool typedef. Keep until a C23-default runner passes without it.
             CFLAGS: -std=gnu17
         steps:
             - uses: actions/checkout@v5
