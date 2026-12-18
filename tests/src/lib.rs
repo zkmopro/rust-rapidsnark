@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn test_bls_proof_shape_fits_min_buffer() -> Result<()> {
-        // rapidsnark v0.1.0 raised the minimum groth16 proof buffer from 810 to 1120 bytes.
+        // 1120 bytes is the smallest proof buffer rapidsnark v0.1.0 accepts.
         let proof_result = prove_bls(3, 5)?;
         assert!(proof_result.proof.len() < 1120);
 
@@ -283,14 +283,12 @@ mod tests {
         let signals: Value = serde_json::from_str(&proof_result.public_signals)?;
         assert!(verify_json(&proof, &signals, vkey_path)?);
 
-        // public input + r
         let mut unreduced = signals.clone();
         unreduced[0] = add(&signals[0], r);
         let res = verify_json(&proof, &unreduced, vkey_path);
         println!("public + r: {res:?}");
         assert!(matches!(res, Ok(false)));
 
-        // non-decimal public input
         let mut hex = signals.clone();
         hex[0] = json!("0xf");
         let res = verify_json(&proof, &hex, vkey_path);
@@ -298,14 +296,12 @@ mod tests {
         // The verifier reports malformed inputs as VERIFIER_ERROR, which the wrapper maps to Err.
         assert!(res.unwrap_err().to_string().contains("invalid inputs data"));
 
-        // third coordinate of pi_a other than 1
         let mut z = proof.clone();
         z["pi_a"][2] = json!("2");
         let res = verify_json(&z, &signals, vkey_path);
         println!("pi_a z = 2: {res:?}");
         assert!(matches!(res, Ok(false)));
 
-        // pi_a x not reduced mod q
         let mut x = proof.clone();
         x["pi_a"][0] = add(&proof["pi_a"][0], q);
         let res = verify_json(&x, &signals, vkey_path);
@@ -404,9 +400,8 @@ mod tests {
 
     #[test]
     fn test_raw_proof_short_buffer() {
-        // No determinism needed. One call shows the required size is at least 2 and that the
-        // public size is updated too. It cannot show that the proof size includes the NUL: this
-        // call's proof length is unknown because proofs are randomized.
+        // No determinism needed: one call shows the required size is at least 2 and the public size is updated too.
+        // Proofs are randomized, so this can't show that the proof size includes the NUL.
         let out = raw_prove(&bls_wtns(3, 5), 1, 4096);
         println!("short proof buffer: rc {} {:?}", out.rc, out.error);
         assert_eq!(out.rc, PROVER_ERROR_SHORT_BUFFER);

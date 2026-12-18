@@ -48,8 +48,7 @@ fn main() {
     }
     println!("cargo:rustc-link-lib=static=fr");
     println!("cargo:rustc-link-lib=static=fq");
-    // v0.1.0 added BLS12-381. A user-supplied RAPIDSNARK_LIB_DIR from an older
-    // build lacks these, so link them only when present.
+    // rapidsnark builds before v0.1.0 lack the BLS12-381 libraries, so link them only when present.
     let bls_libs: Vec<&str> = BLS_LIBS
         .iter()
         .copied()

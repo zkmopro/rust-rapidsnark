@@ -118,7 +118,6 @@ pub fn parse_bigints_to_witness_with_prime(
     buffer.extend_from_slice(&section_id_1.to_le_bytes());
     buffer.extend_from_slice(&section_length_1.to_le_bytes());
 
-    // Write n8 (4 bytes), the prime (n8 bytes), and n_witness_values (4 bytes)
     buffer.extend_from_slice(&n8.to_le_bytes());
     let mut prime_bytes = prime.to_bytes_le().1;
     prime_bytes.resize(n8 as usize, 0);
@@ -143,8 +142,7 @@ pub fn parse_bigints_to_witness_with_prime(
 }
 
 /// The upstream verifier copies error text with `strncpy`, which leaves no NUL when the message
-/// fills the buffer. Callers pass `len - 1` as the limit so the last byte stays zero, and this still
-/// never reads past the slice.
+/// fills the buffer. Callers pass `len - 1` so the last byte stays zero, and this never reads past the slice.
 fn error_message(buf: &[u8]) -> String {
     std::ffi::CStr::from_bytes_until_nul(buf)
         .map(|s| s.to_string_lossy().into_owned())
