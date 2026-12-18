@@ -18,10 +18,10 @@ Include the crate in your `Cargo.toml`:
 
 ```toml
 [dependencies]
-rust-rapidsnark = "0.1"
+rust-rapidsnark = "0.2"
 
 [build-dependencies]
-rust-rapidsnark = "0.1"
+rust-rapidsnark = "0.2"
 ```
 
 It doesn't include the witness generation functions, you need to use one of the following crates to generate the witness:
@@ -49,6 +49,17 @@ let zkey_path = "./test-vectors/multiplier2_final.zkey";
 let proof = rust_rapidsnark::groth16_prover_zkey_file_wrapper(zkey_path, wtns_buffer).unwrap();
 ```
 
+### BLS12-381
+
+Groth16 proofs on BLS12-381 work through the same two functions. The zkey tells rapidsnark which curve to use. `parse_bigints_to_witness` writes the BN254 prime into the `wtns` header, and rapidsnark rejects a witness whose prime differs from the zkey's. For a BLS12-381 circuit, use `parse_bigints_to_witness_with_prime` instead:
+
+```rust
+let bls_r = BigInt::from_str(
+    "52435875175126190479447740508185965837690552500527637822603658699938581184513",
+)?;
+let wtns_buffer = rust_rapidsnark::parse_bigints_to_witness_with_prime(witness, &bls_r)?;
+```
+
 ### Verify the proof
 
 Verify the proof by using the `groth16_verifier_zkey_file_wrapper` function.
@@ -61,6 +72,8 @@ let valid = rust_rapidsnark::groth16_verify_wrapper(
     &vkey,
 )?;
 ```
+
+Since 0.2.0 (rapidsnark v0.1.0) the verifier is stricter on both curves, BN254 included, to match snarkjs 0.8.0. It returns false for an off-curve or out-of-subgroup point, an unreduced or negative coordinate, a point not written as `[x, y, 1]` or `[0, 1, 0]`, or a public input that is not a reduced number. Only malformed input, such as a non-decimal public input, returns an error. Proofs that verified before can now fail.
 
 ## Supported platforms
 
@@ -95,8 +108,9 @@ for its architecture, which may not link.
 
 ## Build configuration
 
--   `RAPIDSNARK_LIB_DIR` links `librapidsnark.a`, `libfr.a`, `libfq.a` and
-    `libgmp.a` out of a directory you provide and skips the download, which is
+-   `RAPIDSNARK_LIB_DIR` links `librapidsnark.a`, `libfr.a`, `libfq.a`,
+    `libgmp.a` and, when present, `libbls12381fr.a` and `libbls12381fq.a` out
+    of a directory you provide and skips the download, which is
     what you want for offline builds or locally compiled rapidsnark.
 -   `RAPIDSNARK_DOWNLOAD_BASE_URL` fetches the pinned release assets from a
     mirror rather than from GitHub. The assets must be byte identical, since

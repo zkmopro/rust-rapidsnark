@@ -14,13 +14,13 @@ if [ -z "$TARGET" ]; then
     exit 1
 fi
 
-RAPIDSNARK_VERSION=v0.0.8
+RAPIDSNARK_VERSION=v0.1.0
 BASE_URL=${RAPIDSNARK_DOWNLOAD_BASE_URL:-https://github.com/iden3/rapidsnark/releases/download/$RAPIDSNARK_VERSION}
 
 BUILD_DIR=$OUT_DIR/rapidsnark
 LIB_DIR=$BUILD_DIR/$TARGET
 
-REQUIRED_LIBS="librapidsnark.a libfr.a libfq.a libgmp.a"
+REQUIRED_LIBS="librapidsnark.a libfr.a libfq.a libgmp.a libbls12381fr.a libbls12381fq.a"
 
 ARCH=$(echo "$TARGET" | cut -d'-' -f1)
 
@@ -82,14 +82,14 @@ ASSET=rapidsnark-$SLUG-$RAPIDSNARK_VERSION.zip
 #   gh api repos/iden3/rapidsnark/releases/tags/$RAPIDSNARK_VERSION \
 #     --jq '.assets[] | "\(.name) \(.digest)"'
 case "$SLUG" in
-    iOS) SHA256=2015bb8825f37356f70aa1a3a7fd66e08bb1205a174d3793bfdf388a9e7e6cfd ;;
-    iOS-Simulator) SHA256=6455825c56b03a9001a99aae303541f7565e4587b023223a5e4b148edf203cfa ;;
-    macOS-arm64) SHA256=dbd2c1498663223232f9c3ad02259d2839e62e784e9b1f6a0e9bd5070443990d ;;
-    macOS-x86_64) SHA256=df116044e6edfd409aa198a9bc828f0f038ddfeaa3243d350460da3a08376631 ;;
-    android-arm64) SHA256=2e306704fe1b900261006ec41a7bef92bb3f94839c9989eff5058b133f5dc642 ;;
-    android-x86_64) SHA256=966d0e572963af1ff35faa56a5a16754a67000308d0cd89ed6c4d60a3080a2e0 ;;
-    linux-arm64) SHA256=704dfbaa6847d4ddf5f63bf7bc8d3e59f007c33e2d8ab16b318090d671253dbd ;;
-    linux-x86_64) SHA256=2ec59e3aa5ff498e862d60b3b7abdcd094ea484271750ec1ea14fb7c1305e423 ;;
+    iOS) SHA256=775ffffb58fed4704b585a1f7481c83fda6b620d94876fb737f9770798ee6956 ;;
+    iOS-Simulator) SHA256=fcea04dfd45586c7015f001827d5dcdf51a858983cb2fb28d8cd760d05d5870c ;;
+    macOS-arm64) SHA256=796bb2a6dfb62319ebb3fb48459d5c246c1cb1981ebd31a9ffce662c0f962aa0 ;;
+    macOS-x86_64) SHA256=7d10b054a1a1a3a0a60f59ff78b79b7953f206cabfb71e36a8e4f22fc1da6195 ;;
+    android-arm64) SHA256=8a060df6d45eba9ebe25b5b638c985051c00412c35c0120d8379b5c1add45873 ;;
+    android-x86_64) SHA256=41c605a5ba976b826bfb9b73dfa1ed22b2aac86508b2d4759128f88ef7cb4901 ;;
+    linux-arm64) SHA256=c6e6858111c6518a8ea5808b43e6900091b1d5d006c4fbe8a61727bf1c13a4b5 ;;
+    linux-x86_64) SHA256=b0a57c58a0d6ec39f2d5f1930411a56ca21d2d49030ce0216c70e14a5a33f392 ;;
 esac
 
 verify_checksum() {

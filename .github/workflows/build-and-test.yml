@@ -18,6 +18,8 @@ jobs:
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
         env:
             RUSTFLAGS: "-Dwarnings" # Make sure CI fails on all warnings, including Clippy lints
+            # gcc 15 defaults to C23, which breaks w2c2's bool typedef. Keep until a C23-default runner passes without it.
+            CFLAGS: -std=gnu17
         steps:
             - uses: actions/checkout@v5
             - name: Run Clippy
@@ -47,7 +49,7 @@ jobs:
                   toolchain: "1.89.0"
                   targets: ${{ matrix.target }}
             - name: Build
-              run: cargo build --target ${{ matrix.target }}
+              run: cargo test --no-run --target ${{ matrix.target }}
     build-android:
         runs-on: ubuntu-latest
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
@@ -67,10 +69,13 @@ jobs:
             - name: Install Android NDK
               run: cargo install cargo-ndk
             - name: Build
-              run: cargo ndk -t ${{ matrix.target }} build
+              run: cargo ndk -t ${{ matrix.target }} test --no-run
     test-linux:
         runs-on: ubuntu-latest
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+        env:
+            # gcc 15 defaults to C23, which breaks w2c2's bool typedef. Keep until a C23-default runner passes without it.
+            CFLAGS: -std=gnu17
         steps:
             - uses: actions/checkout@v5
             - name: Install Rust toolchain

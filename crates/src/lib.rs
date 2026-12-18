@@ -20,8 +20,9 @@
 //! instance, falls back to the arm64 Linux build.
 //!
 //! Two environment variables control where the libraries come from:
-//! - `RAPIDSNARK_LIB_DIR` links `librapidsnark.a`, `libfr.a`, `libfq.a` and
-//!   `libgmp.a` out of a directory you provide, skipping the download.
+//! - `RAPIDSNARK_LIB_DIR` links `librapidsnark.a`, `libfr.a`, `libfq.a`, `libgmp.a` and
+//!   the BLS12-381 libraries `libbls12381fr.a` and `libbls12381fq.a` (when present)
+//!   out of a directory you provide, skipping the download.
 //! - `RAPIDSNARK_DOWNLOAD_BASE_URL` fetches the pinned assets from a mirror
 //!   rather than from GitHub.
 //!
@@ -32,7 +33,7 @@ use std::collections::HashMap;
 use std::str::FromStr;
 
 use anyhow::Result;
-use num_bigint::BigInt;
+use num_bigint::{BigInt, Sign};
 
 /// A function that converts named inputs to a full witness. This should be generated using e.g.
 /// [rust-witness](https://crates.io/crates/rust-witness).
@@ -50,13 +51,13 @@ extern "C" {
     pub fn groth16_prover_zkey_file(
         zkey_file_path: *const std::os::raw::c_char,
         wtns_buffer: *const std::os::raw::c_void,
-        wtns_size: std::ffi::c_ulong,
+        wtns_size: std::ffi::c_ulonglong,
         proof_buffer: *mut std::os::raw::c_char,
-        proof_size: *mut std::ffi::c_ulong,
+        proof_size: *mut std::ffi::c_ulonglong,
         public_buffer: *mut std::os::raw::c_char,
-        public_size: *mut std::ffi::c_ulong,
+        public_size: *mut std::ffi::c_ulonglong,
         error_msg: *mut std::os::raw::c_char,
-        error_msg_maxsize: std::ffi::c_ulong,
+        error_msg_maxsize: std::ffi::c_ulonglong,
     ) -> i32;
 
     pub fn groth16_verify(
@@ -71,17 +72,33 @@ extern "C" {
 use num_traits::ops::bytes::ToBytes;
 use std::io::{self};
 
-/// Parse bigints to `wtns` format.<br/>
-/// Reference: [witnesscalc/src/witnesscalc.cpp](https://github.com/0xPolygonID/witnesscalc/blob/4a789880727aa0df50f1c4ef78ec295f5a30a15e/src/witnesscalc.cpp)
+/// Parse bigints to `wtns` format over the BN254 scalar field.<br/>
+/// Use [`parse_bigints_to_witness_with_prime`] for any other curve.
 pub fn parse_bigints_to_witness(bigints: Vec<BigInt>) -> io::Result<Vec<u8>> {
-    let mut buffer = Vec::new();
-    let version: u32 = 2;
-    let n_sections: u32 = 2;
-    let n8: u32 = 32;
     let q = BigInt::from_str(
         "21888242871839275222246405745257275088548364400416034343698204186575808495617",
     )
     .unwrap();
+    parse_bigints_to_witness_with_prime(bigints, &q)
+}
+
+/// Parse bigints to `wtns` format over the field with the given prime, e.g. the BLS12-381
+/// scalar field. rapidsnark rejects a witness whose prime differs from the zkey's.<br/>
+/// Reference: [witnesscalc/src/witnesscalc.cpp](https://github.com/0xPolygonID/witnesscalc/blob/4a789880727aa0df50f1c4ef78ec295f5a30a15e/src/witnesscalc.cpp)
+pub fn parse_bigints_to_witness_with_prime(
+    bigints: Vec<BigInt>,
+    prime: &BigInt,
+) -> io::Result<Vec<u8>> {
+    if prime.sign() != Sign::Plus {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "prime must be positive",
+        ));
+    }
+    let mut buffer = Vec::new();
+    let version: u32 = 2;
+    let n_sections: u32 = 2;
+    let n8: u32 = prime.bits().div_ceil(64) as u32 * 8;
     let n_witness_values: u32 = bigints.len() as u32;
 
     // Write the format bytes (4 bytes)
@@ -101,9 +118,10 @@ pub fn parse_bigints_to_witness(bigints: Vec<BigInt>) -> io::Result<Vec<u8>> {
     buffer.extend_from_slice(&section_id_1.to_le_bytes());
     buffer.extend_from_slice(&section_length_1.to_le_bytes());
 
-    // Write n8 (4 bytes), q (32 bytes), and n_witness_values (4 bytes)
     buffer.extend_from_slice(&n8.to_le_bytes());
-    buffer.extend_from_slice(&q.to_signed_bytes_le());
+    let mut prime_bytes = prime.to_bytes_le().1;
+    prime_bytes.resize(n8 as usize, 0);
+    buffer.extend_from_slice(&prime_bytes);
     buffer.extend_from_slice(&n_witness_values.to_le_bytes());
 
     // Section 2 (Witness data)
@@ -123,20 +141,28 @@ pub fn parse_bigints_to_witness(bigints: Vec<BigInt>) -> io::Result<Vec<u8>> {
     Ok(buffer)
 }
 
+/// The upstream verifier copies error text with `strncpy`, which leaves no NUL when the message
+/// fills the buffer. Callers pass `len - 1` so the last byte stays zero, and this never reads past the slice.
+fn error_message(buf: &[u8]) -> String {
+    std::ffi::CStr::from_bytes_until_nul(buf)
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| "unterminated error message".to_string())
+}
+
 /// Wrapper for `groth16_prover_zkey_file`
 pub fn groth16_prover_zkey_file_wrapper(
     zkey_path: &str,
     wtns_buffer: Vec<u8>,
 ) -> Result<ProofResult> {
     let formatted_zkey_path = std::ffi::CString::new(zkey_path).unwrap();
-    let wtns_size = wtns_buffer.len() as u64;
+    let wtns_size = wtns_buffer.len() as std::ffi::c_ulonglong;
 
     let mut proof_buffer = vec![0u8; 4 * 1024 * 1024]; // Adjust size as needed
-    let mut proof_size: u64 = 4 * 1024 * 1024;
+    let mut proof_size: std::ffi::c_ulonglong = 4 * 1024 * 1024;
     let proof_ptr = proof_buffer.as_mut_ptr() as *mut std::ffi::c_char;
 
     let mut public_buffer = vec![0u8; 4 * 1024 * 1024]; // Adjust size as needed
-    let mut public_size: u64 = 4 * 1024 * 1024;
+    let mut public_size: std::ffi::c_ulonglong = 4 * 1024 * 1024;
     let public_ptr = public_buffer.as_mut_ptr() as *mut std::ffi::c_char;
 
     let mut error_msg = vec![0u8; 256]; // Error message buffer
@@ -152,13 +178,13 @@ pub fn groth16_prover_zkey_file_wrapper(
             public_ptr,
             &mut public_size,
             error_msg_ptr,
-            error_msg.len() as u64,
+            (error_msg.len() - 1) as std::ffi::c_ulonglong,
         );
         if result != 0 {
-            let error_string = std::ffi::CStr::from_ptr(error_msg_ptr)
-                .to_string_lossy()
-                .into_owned();
-            return Err(anyhow::anyhow!("Proof generation failed: {}", error_string));
+            return Err(anyhow::anyhow!(
+                "Proof generation failed: {}",
+                error_message(&error_msg)
+            ));
         }
         // Convert both strings
         let proof = std::ffi::CStr::from_ptr(proof_ptr)
@@ -188,15 +214,12 @@ pub fn groth16_verify_wrapper(proof: &str, inputs: &str, verification_key: &str)
             inputs_cstr.as_ptr() as *const std::ffi::c_char,
             verification_key_cstr.as_ptr() as *const std::ffi::c_char,
             error_msg_ptr,
-            error_msg.len() as u64,
+            (error_msg.len() - 1) as std::ffi::c_ulong,
         );
         if result == 2 {
-            let error_string = std::ffi::CStr::from_ptr(error_msg_ptr)
-                .to_string_lossy()
-                .into_owned();
             return Err(anyhow::anyhow!(
                 "Proof verification failed: {}",
-                error_string
+                error_message(&error_msg)
             ));
         }
         Ok(result == 0)
