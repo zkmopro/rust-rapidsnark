@@ -18,10 +18,10 @@ Include the crate in your `Cargo.toml`:
 
 ```toml
 [dependencies]
-rust-rapidsnark = "0.1"
+rust-rapidsnark = "0.2"
 
 [build-dependencies]
-rust-rapidsnark = "0.1"
+rust-rapidsnark = "0.2"
 ```
 
 It doesn't include the witness generation functions, you need to use one of the following crates to generate the witness:
@@ -73,7 +73,7 @@ let valid = rust_rapidsnark::groth16_verify_wrapper(
 )?;
 ```
 
-Since 0.1.5 (rapidsnark v0.1.0) the verifier is stricter on both curves, BN254 included, to match snarkjs 0.8.0. It returns false for an off-curve or out-of-subgroup point, an unreduced or negative coordinate, a point not written as `[x, y, 1]` or `[0, 1, 0]`, or a public input that is not a reduced number. Only malformed input, such as a non-decimal public input, returns an error. Proofs that verified before can now fail.
+Since 0.2.0 (rapidsnark v0.1.0) the verifier is stricter on both curves, BN254 included, to match snarkjs 0.8.0. It returns false for an off-curve or out-of-subgroup point, an unreduced or negative coordinate, a point not written as `[x, y, 1]` or `[0, 1, 0]`, or a public input that is not a reduced number. Only malformed input, such as a non-decimal public input, returns an error. Proofs that verified before can now fail.
 
 ## Supported platforms
 
