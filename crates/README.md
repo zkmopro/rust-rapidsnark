@@ -86,6 +86,10 @@ prebuilt libraries for:
 -   x86_64 linux
 -   arm64 linux
 
+On x86_64, the crate links `librapidsnark.so`, because upstream's static library can't go into a shared library. `cargo run` and `cargo test` find it in the target folder. If you ship a binary, ship that file too, and point the loader at it with an rpath or `LD_LIBRARY_PATH`. To link a binary statically instead, set `RAPIDSNARK_LIB_DIR` to a folder with upstream's static libraries.
+
+Upstream builds that file with an executable stack. glibc 2.41 and later refuse to load such a library into a running process, so a JVM or Python on a recent Linux can't load a library that uses this crate.
+
 ### MacOS
 
 -   aarch64-apple-darwin

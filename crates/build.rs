@@ -38,6 +38,15 @@ fn main() {
         println!("cargo:rerun-if-changed={}", lib_path.display());
     }
 
+    // The x86_64 Linux static library is not position-independent, so a shared library can't
+    // include it. librapidsnark.so holds everything the static libraries do.
+    let cfg = |name: &str| env::var(format!("CARGO_CFG_TARGET_{name}")).unwrap_or_default();
+    let downloaded = env::var_os(LIB_DIR_ENV).is_none();
+    if downloaded && cfg("OS") == "linux" && cfg("ARCH") == "x86_64" {
+        println!("cargo:rustc-link-lib=dylib=rapidsnark");
+        return;
+    }
+
     println!("cargo:rustc-link-lib=static=rapidsnark");
     println!("cargo:rustc-link-lib={cpp_stdlib}");
     if target.contains("android") {

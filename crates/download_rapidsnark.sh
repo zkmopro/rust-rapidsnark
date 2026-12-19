@@ -27,9 +27,7 @@ ARCH=$(echo "$TARGET" | cut -d'-' -f1)
 # Apple assets are universal archives, which rustc rejects when bundling a static
 # library ("Unsupported archive identifier"), so thin them to LIPO_ARCH.
 #
-# build.rs asks for both static and dylib, which rustc resolves to one
-# -lrapidsnark after -lstdc++. GNU ld cannot satisfy that from the archive, so
-# Linux also needs SHARED_LIB. https://github.com/zkmopro/rust-rapidsnark/pull/11
+# build.rs links SHARED_LIB on x86_64 Linux, where the static library can't go into a shared library.
 LIPO_ARCH=
 SHARED_LIB=
 case "$TARGET" in

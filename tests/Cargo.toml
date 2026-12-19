@@ -3,6 +3,10 @@ name = "tests"
 version = "0.1.0"
 edition = "2021"
 
+[[example]]
+name = "shared_lib"
+crate-type = ["cdylib"]
+
 [dependencies]
 anyhow = "1.0.95"
 num-bigint = "0.4.6"
