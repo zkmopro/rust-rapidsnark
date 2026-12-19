@@ -176,7 +176,7 @@ mod tests {
 
         let signals: Value = serde_json::from_str(&proof_result.public_signals)?;
         println!("BLS12-381 public signals: {signals}");
-        assert_eq!(signals, json!(["15"]));
+        assert_eq!(signals, json!(["15", "3"]));
 
         let vkey = std::fs::read_to_string(BLS_VKEY)?;
         let valid =
@@ -215,7 +215,7 @@ mod tests {
     fn test_tampered_public_signal_is_rejected() -> Result<()> {
         let proof_result = prove_bls(3, 5)?;
         let proof: Value = serde_json::from_str(&proof_result.proof)?;
-        assert!(!verify_json(&proof, &json!(["16"]), BLS_VKEY)?);
+        assert!(!verify_json(&proof, &json!(["16", "3"]), BLS_VKEY)?);
         Ok(())
     }
 
@@ -421,7 +421,7 @@ mod tests {
             "public JSON: {:?} ({p} bytes)",
             String::from_utf8_lossy(&ok.public[..p])
         );
-        assert_eq!(&ok.public[..p], b"[\"15\"]");
+        assert_eq!(&ok.public[..p], b"[\"15\",\"3\"]");
         assert_eq!(ok.public[p], 0);
 
         // Exactly the string length leaves no room for the NUL.
