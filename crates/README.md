@@ -86,6 +86,8 @@ prebuilt libraries for:
 -   x86_64 linux
 -   arm64 linux
 
+On x86_64, the crate links `librapidsnark.so`, because upstream's static library can't be linked into a shared library. `cargo run` and `cargo test` find it on their own. If you ship a binary, ship that file too and make sure the loader can find it.
+
 ### MacOS
 
 -   aarch64-apple-darwin
